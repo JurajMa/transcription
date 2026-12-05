@@ -64,7 +64,7 @@ The easiest way to get started is to download the Windows installer from the [Re
 ### v1.2.1
 - Added optional read-only Windows Credential Manager autofill and sanitized transcription errors.
 
-Windows setup: open **Credential Manager → Windows Credentials → Add a generic credential**. Use `TranscriptionStudio/OpenAI/APIKey` as the address, `TranscriptionStudio` as the username, and your designated API key as the password. Restart the app. Edit or remove this entry to change or disable autofill. Other software running as your Windows user may also access the credential.
+Optional autofill: open **Credential Manager → Windows Credentials → Add a generic credential**. Address: `TranscriptionStudio/OpenAI/APIKey`. Username: `TranscriptionStudio`. Password: your OpenAI API key. Restart the app.
 
 ### v1.2.0
 - Switched file transcription to OpenAI's recommended `gpt-transcribe` model.
