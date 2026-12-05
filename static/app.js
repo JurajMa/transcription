@@ -380,10 +380,8 @@ const setupDesktopBridge = async () => {
     }
   }
 
-  hotkeyToggle.addEventListener("change", async () => {
-    if (!desktopApi?.set_hotkey_mode) return;
-
-    const enabled = hotkeyToggle.checked;
+  const setHotkeyMode = async (enabled) => {
+    if (!desktopApi?.set_hotkey_mode) return false;
     try {
       if (enabled) {
         const micOk = await ensureMicrophonePermission();
@@ -392,7 +390,7 @@ const setupDesktopBridge = async () => {
           hotkeyModeEnabled = false;
           await desktopApi.set_hotkey_mode(false);
           updateButtons();
-          return;
+          return false;
         }
       }
 
@@ -409,9 +407,11 @@ const setupDesktopBridge = async () => {
       setStatus(
         hotkeyModeEnabled
           ? "Hotkey mode enabled. Minimize window to tray, then use F4 to record."
-          : "Hotkey mode disabled.",
+          : (enabled ? "F4 is unavailable. Close another app using F4 and try again." : "Hotkey mode disabled."),
         { append: false },
       );
+      updateButtons();
+      return hotkeyModeEnabled;
     } catch (error) {
       hotkeyToggle.checked = false;
       hotkeyModeEnabled = false;
@@ -420,8 +420,40 @@ const setupDesktopBridge = async () => {
       setHotkeyLock(false);
       const message = error?.message || "Unable to toggle hotkey mode.";
       setStatus(`Hotkey error: ${message}`, { append: false });
+      updateButtons();
+      return false;
     }
+  };
+
+  hotkeyToggle.addEventListener("change", () => {
+    void setHotkeyMode(hotkeyToggle.checked);
   });
+
+  if (desktopApi.should_start_in_tray && await desktopApi.should_start_in_tray()) {
+    try {
+      if (!apiKeyInput.value.trim()) {
+        await desktopApi.finish_startup(false);
+        return;
+      }
+      // Show first-run permission prompts; subsequent permitted launches stay hidden.
+      let microphoneGranted = false;
+      try {
+        microphoneGranted = (await navigator.permissions.query({ name: "microphone" })).state === "granted";
+      } catch {
+        // Older WebViews may not support querying microphone permission.
+      }
+      if (!microphoneGranted) await desktopApi.finish_startup(false);
+      if (await setHotkeyMode(true)) {
+        if (await desktopApi.finish_startup(true)) return;
+        await setHotkeyMode(false);
+        setStatus("Unable to start in the tray. Keep this window open and try again.");
+      }
+    } catch {
+      await setHotkeyMode(false);
+      setStatus("Automatic F4 setup failed. Enable hotkey mode to try again.");
+    }
+    await desktopApi.finish_startup(false);
+  }
 };
 
 window.desktopSetHotkeyLock = (locked) => {

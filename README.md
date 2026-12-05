@@ -62,9 +62,9 @@ The easiest way to get started is to download the Windows installer from the [Re
 ## Changelog
 
 ### v1.2.1
-- Added optional read-only Windows Credential Manager autofill and sanitized transcription errors.
+- Added optional Windows credential autofill, automatic F4 tray startup, and sanitized transcription errors.
 
-Optional autofill: open **Credential Manager → Windows Credentials → Add a generic credential**. Address: `TranscriptionStudio/OpenAI/APIKey`. Username: `TranscriptionStudio`. Password: your OpenAI API key. Restart the app.
+Optional autofill: open **Credential Manager → Windows Credentials → Add a generic credential**. Address: `TranscriptionStudio/OpenAI/APIKey`. Username: `TranscriptionStudio`. Password: your OpenAI API key. Restart the app. With a saved key and microphone access, Windows starts in the tray with F4 enabled.
 
 ### v1.2.0
 - Switched file transcription to OpenAI's recommended `gpt-transcribe` model.

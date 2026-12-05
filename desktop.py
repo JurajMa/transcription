@@ -295,6 +295,11 @@ class DesktopController:
         self._hotkey_state = "idle"
         self._running = True
         self._lock = threading.Lock()
+        self._mode_lock = threading.Lock()
+        self._hotkey_ready = threading.Event()
+        self._registration_done = threading.Event()
+        self._startup_complete = threading.Event()
+        self._tray_ready = threading.Event()
         self._allow_close_once = False
 
         self._indicator = ScreenIndicator() if self._is_windows else NullIndicator()
@@ -309,6 +314,7 @@ class DesktopController:
 
     def shutdown(self) -> None:
         self._running = False
+        self._startup_complete.set()
         if self._is_windows:
             self._post_hotkey_thread_message(self.WM_DISABLE_HOTKEY)
             self._post_hotkey_thread_message(self.WM_QUIT)
@@ -316,24 +322,46 @@ class DesktopController:
         self._indicator.stop()
 
     def set_hotkey_mode(self, enabled: bool) -> bool:
-        if enabled and not self._is_windows:
-            with self._lock:
-                self._enabled = False
-                self._hotkey_state = "idle"
-                self._evaluate_js("window.desktopSetHotkeyLock && window.desktopSetHotkeyLock(false);")
+        if not self._is_windows:
             return False
-
-        with self._lock:
-            self._enabled = enabled
-            if enabled:
-                self._post_hotkey_thread_message(self.WM_ENABLE_HOTKEY)
-            else:
-                self._hotkey_state = "idle"
+        with self._mode_lock:
+            if not self._hotkey_ready.wait(3):
+                return False
+            self._registration_done.clear()
+            with self._lock:
+                self._enabled = enabled
+            self._post_hotkey_thread_message(
+                self.WM_ENABLE_HOTKEY if enabled else self.WM_DISABLE_HOTKEY
+            )
+            registered = self._registration_done.wait(3) and self._hotkey_registered
+            with self._lock:
+                self._enabled = enabled and registered
+                if not self._enabled:
+                    self._hotkey_state = "idle"
+            if not self._enabled:
+                if enabled:
+                    self._post_hotkey_thread_message(self.WM_DISABLE_HOTKEY)
                 self._indicator.hide()
                 self._hide_tray()
                 self._evaluate_js("window.desktopSetHotkeyLock && window.desktopSetHotkeyLock(false);")
-                self._post_hotkey_thread_message(self.WM_DISABLE_HOTKEY)
         return self._enabled
+
+    def finish_startup(self, to_tray: bool) -> bool:
+        """Never hide the window until both F4 and the tray are available."""
+        if self._window is None:
+            return False
+        if to_tray and self._enabled and self._hotkey_registered and self._show_tray():
+            self._window.hide()
+            self._startup_complete.set()
+            return True
+        self._window.show()
+        self._startup_complete.set()
+        return False
+
+    def startup_fallback(self) -> None:
+        # A failed script/bridge must not leave an invisible, unreachable app.
+        if not self._startup_complete.wait(15) and self._running and self._window:
+            self._window.show()
 
     def _post_hotkey_thread_message(self, message: int) -> None:
         if not self._is_windows:
@@ -457,6 +485,7 @@ class DesktopController:
         with self._lock:
             enabled_at_start = self._enabled
         self._set_hotkey_registration(user32, enabled_at_start)
+        self._hotkey_ready.set()
 
         try:
             while self._running:
@@ -466,10 +495,12 @@ class DesktopController:
 
                 if msg.message == self.WM_ENABLE_HOTKEY:
                     self._set_hotkey_registration(user32, True)
+                    self._registration_done.set()
                     continue
 
                 if msg.message == self.WM_DISABLE_HOTKEY:
                     self._set_hotkey_registration(user32, False)
+                    self._registration_done.set()
                     continue
 
                 if msg.message == self.WM_HOTKEY and msg.wParam == self.HOTKEY_ID:
@@ -482,7 +513,7 @@ class DesktopController:
 
     def _show_tray(self) -> bool:
         if self._tray_icon is not None:
-            return True
+            return self._tray_ready.is_set() and self._tray_icon.visible
         if sys.platform != 'win32':
             return False
 
@@ -523,9 +554,24 @@ class DesktopController:
             pystray.MenuItem("Exit", exit_app),
         )
 
-        self._tray_icon = pystray.Icon("transcription_studio", image, "Transcription Studio", menu)
-        self._tray_icon.run_detached()
-        return True
+        self._tray_ready.clear()
+
+        def ready(icon: Any) -> None:
+            try:
+                icon.visible = True
+                self._tray_ready.set()
+            except Exception:
+                pass
+
+        try:
+            self._tray_icon = pystray.Icon("transcription_studio", image, "Transcription Studio", menu)
+            self._tray_icon.run_detached(setup=ready)
+            if self._tray_ready.wait(3):
+                return True
+        except Exception:
+            pass
+        self._hide_tray()
+        return False
 
     def _hide_tray(self) -> None:
         if self._tray_icon is None:
@@ -560,6 +606,12 @@ class JsApi:
 
     def set_hotkey_mode(self, enabled: bool) -> bool:
         return self._controller.set_hotkey_mode(bool(enabled))
+
+    def should_start_in_tray(self) -> bool:
+        return self._controller._is_windows
+
+    def finish_startup(self, to_tray: bool) -> bool:
+        return self._controller.finish_startup(bool(to_tray))
 
     def hotkey_recording_failed(self, message: str) -> bool:
         self._controller.on_hotkey_recording_failed(message)
@@ -610,6 +662,7 @@ def main() -> None:
         height=800,
         resizable=True,
         js_api=api,
+        hidden=sys.platform == 'win32',
     )
     controller.attach_window(window)
 
@@ -624,7 +677,7 @@ def main() -> None:
         pass
 
     try:
-        webview.start()
+        webview.start(controller.startup_fallback if sys.platform == 'win32' else None)
     finally:
         controller.shutdown()
 
