@@ -82,7 +82,7 @@ except (ValueError, OSError):
     # Signal handlers may not work in some environments (e.g., Windows GUI mode)
     pass
 
-app = FastAPI(title="Transcription Studio", version="1.2.0")
+app = FastAPI(title="Transcription Studio", version="1.2.1")
 AudioSegment.converter = _get_ffmpeg_path()
 app.mount("/static", StaticFiles(directory=_get_base_dir() / "static"), name="static")
 
@@ -193,7 +193,7 @@ async def transcribe(
             log_callback=log_callback,
         )
     except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(status_code=500, detail="Transcription failed. Check your API key, connection, and audio file.") from None
     finally:
         # Clean up temp files
         for path in [temp_path, wav_path]:

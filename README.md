@@ -54,12 +54,17 @@ The easiest way to get started is to download the Windows installer from the [Re
 
 - 🎙️ **Record directly** in the app or drag & drop / upload audio files
 - 🎵 **Multi-format support** — WAV, M4A, MP3, MP4, AAC, FLAC, OGG, WEBM (auto-converted to WAV)
-- 🔐 **Your API key stays private** — entered per-session, never stored or logged
+- 🔐 **Your API key** — enter per session, or optionally autofill from Windows Credential Manager
 - 🗑️ **No persistent audio storage** — temporary processing files are cleaned up after transcription
 - ⚡ **Intelligent chunking** with overlap and deduplication for seamless long-form transcripts
 - 💾 **Copy or save** the transcript as a `.txt` file
 
 ## Changelog
+
+### v1.2.1
+- Added optional read-only Windows Credential Manager autofill and sanitized transcription errors.
+
+Windows setup: open **Credential Manager → Windows Credentials → Add a generic credential**. Use `TranscriptionStudio/OpenAI/APIKey` as the address, `TranscriptionStudio` as the username, and your designated API key as the password. Restart the app. Edit or remove this entry to change or disable autofill. Other software running as your Windows user may also access the credential.
 
 ### v1.2.0
 - Switched file transcription to OpenAI's recommended `gpt-transcribe` model.
@@ -73,7 +78,7 @@ The easiest way to get started is to download the Windows installer from the [Re
 
 ## Privacy & security
 
-- **API key** — entered in the app, sent over HTTPS to the OpenAI API, and discarded after the request. It is never written to disk or logged.
+- **API key** — kept in memory for the session and sent through the local server to OpenAI. The app does not save keys; Windows can supply a credential you stored manually.
 - **Audio data** — the open app keeps the selected recording in memory so it can be transcribed again. The local server writes temporary files during processing and attempts to delete them when processing ends, including after an error. Audio chunks are sent to the OpenAI API. The app does not intentionally save a permanent audio copy.
 - **Transcripts** — displayed in the app. Nothing is saved unless you explicitly save or copy the text.
 

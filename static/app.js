@@ -34,6 +34,7 @@ let hotkeyStartCancelled = false;
 
 let desktopApi = null;
 let desktopBridgeReady = false;
+let apiKeyEdited = false;
 
 const setStatus = (messages, { append = false } = {}) => {
   if (!append) {
@@ -366,6 +367,19 @@ const setupDesktopBridge = async () => {
 
   hotkeyPanel.hidden = false;
 
+  if (desktopApi.get_saved_openai_key && !apiKeyInput.value && !apiKeyEdited) {
+    try {
+      const savedKey = await desktopApi.get_saved_openai_key();
+      if (typeof savedKey === "string" && savedKey && !apiKeyInput.value && !apiKeyEdited) {
+        apiKeyInput.type = "password";
+        apiKeyInput.value = savedKey;
+        updateButtons();
+      }
+    } catch {
+      // Credential storage is optional; manual entry remains available.
+    }
+  }
+
   hotkeyToggle.addEventListener("change", async () => {
     if (!desktopApi?.set_hotkey_mode) return;
 
@@ -553,6 +567,7 @@ dropZone.addEventListener("drop", (event) => {
 });
 
 apiKeyInput.addEventListener("input", () => {
+  apiKeyEdited = true;
   updateButtons();
 });
 

@@ -539,8 +539,24 @@ class DesktopController:
 class JsApi:
     """Methods callable from the web UI via pywebview.api."""
 
-    def __init__(self, controller: DesktopController) -> None:
+    def __init__(self, controller: DesktopController, expected_url: str) -> None:
         self._controller = controller
+        self._expected_url = expected_url
+        self._credential_read = False
+        self._credential_lock = threading.Lock()
+
+    def get_saved_openai_key(self) -> str | None:
+        """Read once, only for the desktop application's initial local page."""
+        from windows_credentials import read_openai_key
+
+        with self._credential_lock:
+            window = self._controller._window
+            if window is None or window.get_current_url() != self._expected_url:
+                return None
+            if self._credential_read:
+                return None
+            self._credential_read = True
+            return read_openai_key()
 
     def set_hotkey_mode(self, enabled: bool) -> bool:
         return self._controller.set_hotkey_mode(bool(enabled))
@@ -585,9 +601,8 @@ def main() -> None:
         sys.exit(1)
 
     controller = DesktopController(base_dir=base_dir)
-    api = JsApi(controller)
-
     url = f"http://127.0.0.1:{port}"
+    api = JsApi(controller, url + "/")
     window = webview.create_window(
         title="Transcription Studio",
         url=url,

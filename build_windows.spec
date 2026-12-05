@@ -12,7 +12,6 @@ a = Analysis(
     ],
     datas=[
         ('static', 'static'),
-        ('transcription', 'transcription'),
         ('icon.ico', '.'),
     ],
     hiddenimports=[

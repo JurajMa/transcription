@@ -260,7 +260,7 @@ class TranscriptionService:
                         raise
                     sleep_seconds = self.retry_backoff ** attempt
                     log(
-                        f"[warn] {type(exc).__name__}: {exc}. Retrying in {sleep_seconds:.1f}s"
+                        f"[warn] Transcription request failed. Retrying in {sleep_seconds:.1f}s"
                     )
                     time.sleep(sleep_seconds)
             assert last_error is not None  # pragma: no cover
