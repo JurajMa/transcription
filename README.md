@@ -109,129 +109,47 @@ This software is proprietary. No part of this software may be reproduced, distri
 
 # For Developers
 
-Everything below is for developers who want to run from source, use the CLI, or build the desktop app themselves.
+The desktop app is Windows-only. Use Python 3.13 with Tkinter, the Microsoft Edge WebView2 Runtime, and `ffmpeg.exe` in the project root. Run these commands from the project root in PowerShell.
 
 ## Running from source
 
-### 1. Install dependencies
-
-```bash
-# Create a virtual environment (conda or venv)
-conda create -n transcription python=3.11 && conda activate transcription
-# Or: python -m venv .venv && source .venv/bin/activate
-
-pip install -r requirements.txt
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe desktop.py
 ```
 
-**FFmpeg** is required for non-WAV audio conversion:
-- **Windows:** `conda install -c conda-forge ffmpeg`
-- **macOS:** `brew install ffmpeg`
-- **Linux:** `sudo apt install ffmpeg`
+For the browser UI, run `.\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8000` and open [localhost:8000](http://localhost:8000). Browser mode has no native tray, global F4 hotkey, or credential autofill.
 
-### 2. Launch the web app
-
-```bash
-uvicorn app:app --reload
-```
-
-Open [http://localhost:8000](http://localhost:8000), paste your OpenAI API key, and start transcribing.
-
-### 3. Or use the CLI
-
-```bash
-export OPENAI_API_KEY="your_key_here"       # Linux / macOS
-# set OPENAI_API_KEY=your_key_here          # Windows
-
-python transcribe_audio.py path/to/audio.wav
-```
-
-CLI options:
-
-| Flag | Description |
-|---|---|
-| `--output PATH` | Custom output file path |
-| `--no-save` | Print transcript to stdout without saving |
-| `--keep-chunks` | Keep intermediate chunk files for inspection |
-
-> **Note:** The CLI currently accepts WAV files only. For other formats, use the web UI or pre-convert with FFmpeg.
+The WAV CLI is `transcribe_audio.py`; use `--help` for options. It reads `OPENAI_API_KEY` from the process environment.
 
 ## Project structure
 
-```
-├── app.py                  # FastAPI web server
-├── transcribe_audio.py     # CLI entry point
-├── transcription/
-│   ├── __init__.py
-│   └── service.py          # Core chunking & transcription logic
-├── static/
-│   ├── index.html          # Web UI
-│   ├── styles.css
-│   └── app.js
-└── requirements.txt
+```text
+desktop.py              Windows window, tray, F4 hotkey and recording indicator
+windows_credentials.py  Read-only Windows credential lookup
+app.py                  Local FastAPI server
+transcription/          Audio chunking and transcription service
+transcribe_audio.py     WAV command-line interface
+static/                 UI, styles and local audio monitoring
+tests/                  Python and JavaScript checks
+scripts/build.py        Windows build helper
+build_windows.spec      PyInstaller configuration
+installer.iss           Windows installer configuration
 ```
 
 ## Desktop packaging
 
-Transcription Studio can be packaged as a standalone desktop application for **Windows** and **macOS**. The desktop app opens in a native OS window (not a browser) and includes all dependencies, so users do not need Python, pip, or a terminal.
-
-### Quick build (Windows PowerShell)
-
-Run these commands from the project root:
+After the source setup above, install Inno Setup 6 and put its compiler (`ISCC.exe`) on `PATH`:
 
 ```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m pip install -r requirements-build.txt
-.\.venv\Scripts\python.exe .\scripts\build.py
+.\.venv\Scripts\python.exe scripts/build.py
+ISCC.exe installer.iss
 ```
 
-Build output:
+Outputs: `dist/TranscriptionStudio/TranscriptionStudio.exe` (requires the entire surrounding folder) and `installer_output/TranscriptionStudio_Setup_<version>.exe`. Set the release version in `app.py` and `installer.iss` before building.
 
-- `dist/TranscriptionStudio/TranscriptionStudio.exe`
+## Tests
 
-### Prerequisites
-
-1. Install runtime dependencies:
-
-```bash
-python -m pip install -r requirements.txt
-```
-
-2. Install build dependencies:
-
-```bash
-python -m pip install -r requirements-build.txt
-```
-
-3. Place ffmpeg in the project root:
-
-- **Windows**: `ffmpeg.exe`
-- **macOS**: `ffmpeg`
-
-### Build commands
-
-Recommended:
-
-```bash
-python scripts/build.py
-```
-
-Direct PyInstaller (alternative):
-
-- **Windows**: `python -m PyInstaller build_windows.spec`
-- **macOS**: `python -m PyInstaller build_mac.spec`
-
-### Notes
-
-- The build helper now runs PyInstaller via the current Python interpreter (`python -m PyInstaller`), so activation is optional.
-- `build_windows.spec` bundles `ffmpeg.exe` and tray/hotkey dependencies. Keep `ffmpeg.exe` in the project root when building Windows packages.
-- `build_mac.spec` keeps ffmpeg optional by default; uncomment `('ffmpeg', '.')` if you want ffmpeg bundled in macOS builds.
-- Cross-compilation is not supported (build Windows on Windows, macOS on macOS).
-
-### Troubleshooting
-
-- **`PyInstaller is not installed`**: `python -m pip install -r requirements-build.txt`
-- **Missing imports at runtime**: reinstall deps with `python -m pip install -r requirements.txt`
-- **`ffmpeg not found`**: place the correct ffmpeg binary in the project root before building
-- **Build fails on macOS**: install Xcode Command Line Tools (`xcode-select --install`)
+Run `.\.venv\Scripts\python.exe -m unittest discover -s tests`. Run each `tests/test_*.cjs` script with Node.js for the UI checks.

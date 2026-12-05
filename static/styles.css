@@ -93,11 +93,10 @@ body {
   border-radius: 16px;
   padding: 1.8rem;
   box-shadow: var(--shadow);
-  transition: transform 160ms ease, border-color 160ms ease;
+  transition: border-color 160ms ease;
 }
 
 .panel:hover {
-  transform: translateY(-3px);
   border-color: rgba(255, 255, 255, 0.14);
 }
 
@@ -386,6 +385,10 @@ button:not(:disabled):active {
   border-radius: 50%;
   background: var(--danger);
   animation: pulse-dot 1s ease-in-out infinite;
+}
+
+.recording-indicator.silent {
+  background: #facc15;
 }
 
 @keyframes pulse-dot {

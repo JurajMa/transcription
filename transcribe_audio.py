@@ -26,7 +26,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--no-save",
         action="store_true",
-        help="Skip writing transcript.txt and only print status/logs",
+        help="Print the transcript without saving transcript.txt",
     )
     parser.add_argument(
         "--keep-chunks",

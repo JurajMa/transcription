@@ -1,4 +1,4 @@
-"""Desktop entry point for Transcription Studio.
+"""Windows desktop entry point for Transcription Studio.
 
 This module launches the FastAPI server in a background thread and opens
 an OS window using pywebview. In hotkey mode (Windows only), F4 works as
@@ -694,13 +694,14 @@ class JsApi:
         return _set_windows_clipboard_text(text)
 
 def main() -> None:
-    """Launch the desktop application."""
+    """Launch the Windows desktop application."""
+    if sys.platform != 'win32':
+        raise SystemExit("Transcription Studio desktop is supported on Windows only.")
     base_dir = _get_base_dir()
 
     os.environ['TRANSCRIPTION_BASE_DIR'] = str(base_dir)
 
-    ffmpeg_name = 'ffmpeg.exe' if sys.platform == 'win32' else 'ffmpeg'
-    ffmpeg_path = base_dir / ffmpeg_name
+    ffmpeg_path = base_dir / 'ffmpeg.exe'
     if ffmpeg_path.exists():
         os.environ['FFMPEG_PATH'] = str(ffmpeg_path)
         os.environ['PATH'] = str(ffmpeg_path.parent) + os.pathsep + os.environ.get('PATH', '')
@@ -723,7 +724,7 @@ def main() -> None:
         height=800,
         resizable=True,
         js_api=api,
-        hidden=sys.platform == 'win32',
+        hidden=True,
     )
     controller.attach_window(window)
 
@@ -738,7 +739,7 @@ def main() -> None:
         pass
 
     try:
-        webview.start(controller.startup_fallback if sys.platform == 'win32' else None)
+        webview.start(controller.startup_fallback)
     finally:
         controller.shutdown()
 

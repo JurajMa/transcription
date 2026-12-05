@@ -258,6 +258,7 @@ const setRecording = (recording) => {
 
   recordTimer.hidden = !recording;
   recordingIndicator.hidden = !recording;
+  recordingIndicator.classList.toggle("silent", false);
   dropZone.classList.toggle("recording", recording);
 
   if (recording) {
@@ -280,6 +281,7 @@ const startRecording = async ({ fromHotkey = false } = {}) => {
     if (monitorStopped) return;
     monitorStopped = true;
     monitor?.stop();
+    recordingIndicator.classList.toggle("silent", false);
     if (indicatorId) updateRecordingIndicator("recording_monitor_stop", indicatorId);
   };
   try {
@@ -332,19 +334,23 @@ const startRecording = async ({ fromHotkey = false } = {}) => {
     });
 
     mediaRecorder.start(1000);
+    setRecording(true);
     indicatorId = ++recordingSequence;
     updateRecordingIndicator("recording_monitor_start", indicatorId, fromHotkey);
-    if (window.createMicrophoneMonitor && desktopApi?.recording_monitor_signal) {
+    if (window.createMicrophoneMonitor) {
       try {
         monitor = window.createMicrophoneMonitor(stream, (silent) => {
-          if (!monitorStopped) updateRecordingIndicator("recording_monitor_signal", indicatorId, silent);
+          if (!monitorStopped) {
+            recordingIndicator.classList.toggle("silent", silent);
+            updateRecordingIndicator("recording_monitor_signal", indicatorId, silent);
+          }
         });
         recorder.addEventListener("error", () => monitor?.unavailable());
       } catch {
+        recordingIndicator.classList.toggle("silent", true);
         updateRecordingIndicator("recording_monitor_signal", indicatorId, true);
       }
     }
-    setRecording(true);
     setStatus("Recording... click Stop when done.", { append: false });
 
     if (fromHotkey) {
