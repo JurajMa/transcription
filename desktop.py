@@ -141,6 +141,7 @@ def _indicator_process_main(command_queue: "mp.Queue[tuple[str, Any]]") -> None:
     import tkinter as tk
 
     root = tk.Tk()
+    root.title("Transcription Studio indicator")
     root.withdraw()
     root.overrideredirect(True)
     root.attributes("-topmost", True)
@@ -156,6 +157,7 @@ def _indicator_process_main(command_queue: "mp.Queue[tuple[str, Any]]") -> None:
         "flashing": False,
         "visible": False,
         "flash_on": True,
+        "timer": None,
     }
 
     def place_window() -> None:
@@ -186,29 +188,45 @@ def _indicator_process_main(command_queue: "mp.Queue[tuple[str, Any]]") -> None:
         canvas.delete("all")
         canvas.create_text(28, 28, text=symbol, fill=color, font=("Segoe UI", 20, "bold"))
 
+    def draw_silence_symbol() -> None:
+        canvas.delete("all")
+        color = "#facc15"
+        for x in (14, 28, 42):
+            canvas.create_oval(x - 4, 24, x + 4, 32, fill=color, outline="")
+
+    def cancel_timer() -> None:
+        if state["timer"] is not None:
+            root.after_cancel(state["timer"])
+            state["timer"] = None
+
     def flash_tick() -> None:
         if not state["flashing"]:
             return
         state["flash_on"] = not state["flash_on"]
         draw_recording_dot(state["flash_on"])
-        root.after(420, flash_tick)
+        state["timer"] = root.after(420, flash_tick)
 
     def show_timed_symbol(symbol: str, color: str) -> None:
         state["flashing"] = False
         draw_symbol(symbol, color)
         show_window()
-        root.after(1000, hide_window)
+        state["timer"] = root.after(1000, hide_window)
 
     def process_queue() -> None:
         try:
             while True:
                 command, _payload = command_queue.get_nowait()
+                cancel_timer()
                 if command == "recording":
                     state["flashing"] = True
                     state["flash_on"] = True
                     draw_recording_dot(True)
                     show_window()
-                    root.after(420, flash_tick)
+                    state["timer"] = root.after(420, flash_tick)
+                elif command == "silent":
+                    state["flashing"] = False
+                    draw_silence_symbol()
+                    show_window()
                 elif command == "hide":
                     state["flashing"] = False
                     hide_window()
@@ -239,6 +257,9 @@ class ScreenIndicator:
     def show_recording(self) -> None:
         self._queue.put(("recording", None))
 
+    def show_silent(self) -> None:
+        self._queue.put(("silent", None))
+
     def hide(self) -> None:
         self._queue.put(("hide", None))
 
@@ -261,6 +282,9 @@ class NullIndicator:
     """No-op indicator used on platforms without hotkey overlay support."""
 
     def show_recording(self) -> None:
+        return
+
+    def show_silent(self) -> None:
         return
 
     def hide(self) -> None:
@@ -299,6 +323,7 @@ class DesktopController:
         self._hotkey_ready = threading.Event()
         self._registration_done = threading.Event()
         self._startup_complete = threading.Event()
+        self._indicator_recording_id: int | None = None
         self._tray_ready = threading.Event()
         self._allow_close_once = False
 
@@ -404,6 +429,7 @@ class DesktopController:
 
     def on_hotkey_recording_failed(self, _message: str) -> None:
         with self._lock:
+            self._indicator_recording_id = None
             self._hotkey_state = "idle"
             self._evaluate_js("window.desktopSetHotkeyLock && window.desktopSetHotkeyLock(false);")
         self._indicator.hide()
@@ -411,12 +437,14 @@ class DesktopController:
 
     def on_hotkey_transcription_success(self) -> None:
         with self._lock:
+            self._indicator_recording_id = None
             self._hotkey_state = "idle"
             self._evaluate_js("window.desktopSetHotkeyLock && window.desktopSetHotkeyLock(false);")
         self._indicator.show_success()
 
     def on_hotkey_transcription_error(self, _message: str) -> None:
         with self._lock:
+            self._indicator_recording_id = None
             self._hotkey_state = "idle"
             self._evaluate_js("window.desktopSetHotkeyLock && window.desktopSetHotkeyLock(false);")
         self._indicator.show_error()
@@ -425,6 +453,28 @@ class DesktopController:
         with self._lock:
             if self._hotkey_state == "starting":
                 self._hotkey_state = "recording"
+
+    def recording_monitor_start(self, recording_id: int, from_hotkey: bool) -> None:
+        with self._lock:
+            if from_hotkey and self._hotkey_state not in ("starting", "recording"):
+                return
+            self._indicator_recording_id = recording_id
+            self._indicator.show_recording()
+
+    def recording_monitor_signal(self, recording_id: int, silent: bool) -> None:
+        with self._lock:
+            if recording_id != self._indicator_recording_id:
+                return
+            if silent:
+                self._indicator.show_silent()
+            else:
+                self._indicator.show_recording()
+
+    def recording_monitor_stop(self, recording_id: int) -> None:
+        with self._lock:
+            if recording_id == self._indicator_recording_id:
+                self._indicator_recording_id = None
+                self._indicator.hide()
 
     def _on_hotkey_pressed(self) -> None:
         with self._lock:
@@ -439,12 +489,14 @@ class DesktopController:
 
             if self._hotkey_state == "starting":
                 self._hotkey_state = "idle"
+                self._indicator_recording_id = None
                 self._indicator.hide()
                 self._evaluate_js("window.desktopHotkeyCancelStartRecording && window.desktopHotkeyCancelStartRecording();")
                 return
 
             if self._hotkey_state == "recording":
                 self._hotkey_state = "processing"
+                self._indicator_recording_id = None
                 self._indicator.hide()
                 self._evaluate_js("window.desktopHotkeyStopAndTranscribe && window.desktopHotkeyStopAndTranscribe();")
                 return
@@ -620,6 +672,15 @@ class JsApi:
     def hotkey_recording_started(self) -> bool:
         self._controller.on_hotkey_recording_started()
         return True
+
+    def recording_monitor_start(self, recording_id: int, from_hotkey: bool) -> None:
+        self._controller.recording_monitor_start(recording_id, from_hotkey)
+
+    def recording_monitor_signal(self, recording_id: int, silent: bool) -> None:
+        self._controller.recording_monitor_signal(recording_id, silent)
+
+    def recording_monitor_stop(self, recording_id: int) -> None:
+        self._controller.recording_monitor_stop(recording_id)
 
     def hotkey_transcription_success(self) -> bool:
         self._controller.on_hotkey_transcription_success()

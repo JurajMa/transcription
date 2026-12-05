@@ -35,6 +35,13 @@ let hotkeyStartCancelled = false;
 let desktopApi = null;
 let desktopBridgeReady = false;
 let apiKeyEdited = false;
+let recordingSequence = 0;
+let indicatorUpdates = Promise.resolve();
+
+const updateRecordingIndicator = (method, ...args) => {
+  // Keep start/signal/stop notifications ordered, including across recordings.
+  indicatorUpdates = indicatorUpdates.then(() => desktopApi?.[method]?.(...args)).catch(() => {});
+};
 
 const setStatus = (messages, { append = false } = {}) => {
   if (!append) {
@@ -265,8 +272,18 @@ const setRecording = (recording) => {
 };
 
 const startRecording = async ({ fromHotkey = false } = {}) => {
+  let stream;
+  let monitor;
+  let indicatorId;
+  let monitorStopped = false;
+  const stopMonitor = () => {
+    if (monitorStopped) return;
+    monitorStopped = true;
+    monitor?.stop();
+    if (indicatorId) updateRecordingIndicator("recording_monitor_stop", indicatorId);
+  };
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
 
     if (fromHotkey && hotkeyStartCancelled) {
       stream.getTracks().forEach((track) => track.stop());
@@ -283,6 +300,7 @@ const startRecording = async ({ fromHotkey = false } = {}) => {
 
     const mimeType = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "";
     mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+    const recorder = mediaRecorder;
 
     mediaRecorder.addEventListener("dataavailable", (event) => {
       if (event.data.size > 0) {
@@ -291,12 +309,13 @@ const startRecording = async ({ fromHotkey = false } = {}) => {
     });
 
     mediaRecorder.addEventListener("stop", () => {
+      stopMonitor();
       stream.getTracks().forEach((track) => track.stop());
       clearInterval(timerInterval);
       setRecording(false);
 
-      const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || "audio/webm" });
-      const mimeUsed = mediaRecorder.mimeType || "audio/webm";
+      const blob = new Blob(audioChunks, { type: recorder.mimeType || "audio/webm" });
+      const mimeUsed = recorder.mimeType || "audio/webm";
       const extMap = { "audio/webm": ".webm", "audio/ogg": ".ogg", "audio/mp4": ".mp4", "audio/wav": ".wav" };
       const ext = Object.entries(extMap).find(([key]) => mimeUsed.startsWith(key))?.[1] ?? ".webm";
       const file = new File([blob], `recording${ext}`, { type: blob.type });
@@ -313,6 +332,18 @@ const startRecording = async ({ fromHotkey = false } = {}) => {
     });
 
     mediaRecorder.start(1000);
+    indicatorId = ++recordingSequence;
+    updateRecordingIndicator("recording_monitor_start", indicatorId, fromHotkey);
+    if (window.createMicrophoneMonitor && desktopApi?.recording_monitor_signal) {
+      try {
+        monitor = window.createMicrophoneMonitor(stream, (silent) => {
+          if (!monitorStopped) updateRecordingIndicator("recording_monitor_signal", indicatorId, silent);
+        });
+        recorder.addEventListener("error", () => monitor?.unavailable());
+      } catch {
+        updateRecordingIndicator("recording_monitor_signal", indicatorId, true);
+      }
+    }
     setRecording(true);
     setStatus("Recording... click Stop when done.", { append: false });
 
@@ -335,6 +366,8 @@ const startRecording = async ({ fromHotkey = false } = {}) => {
 
     return true;
   } catch (error) {
+    stopMonitor();
+    stream?.getTracks().forEach((track) => track.stop());
     const message = error?.message || "Microphone access failed.";
     setStatus(`Microphone error: ${message}`, { append: false });
     if (fromHotkey) {
