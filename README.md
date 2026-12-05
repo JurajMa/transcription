@@ -7,7 +7,7 @@
 
 ## ⬇️ Download
 
-### [Download Transcription Studio for Windows — v1.2.0](https://github.com/JurajMa/transcription/releases/download/v1.2.0/TranscriptionStudio_Setup_1.2.0.exe)
+### [Download Transcription Studio for Windows — latest release](https://github.com/JurajMa/transcription/releases/latest)
 
 One-click installer · Windows 10+ · No Python required. · You only pay OpenAI per use, this app is free
 
