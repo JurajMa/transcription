@@ -50,7 +50,12 @@ body {
   align-items: flex-start;
   justify-content: space-between;
   gap: 1.5rem;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+}
+
+.header > div:first-child {
+  flex: 1;
+  min-width: 0;
 }
 
 .header h1 {
@@ -66,6 +71,7 @@ body {
 
 .api-key-header {
   min-width: 260px;
+  width: 380px;
   flex-shrink: 0;
 }
 
@@ -445,6 +451,10 @@ button:not(:disabled):active {
 @media (max-width: 720px) {
   .action-row {
     flex-direction: column;
+  }
+
+  .header {
+    flex-wrap: wrap;
   }
 
   .api-key-header {
